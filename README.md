@@ -169,6 +169,9 @@ El primer admin se crea manualmente en Firebase Console:
 
 Los recepcionistas pueden auto-registrarse desde la app (se crean como rol `recepcionista`).
 Los socios no usan Firebase Auth; el personal los crea desde la app y su QR los identifica.
+El acceso de socio solicita su nombre y la contraseña compartida configurada por el gimnasio; las credenciales de personal no se reutilizan para socios.
+
+La pestaña **Entradas** muestra únicamente registros reales de asistencia del día. No interpreta a los socios sin registro como faltas, ya que no necesariamente tenían una visita programada.
 
 ## Datos de La Paz BCS
 

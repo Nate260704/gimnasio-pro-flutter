@@ -170,17 +170,28 @@ class _EstadoInicio extends State<PantallaInicio> {
               ),
             ),
             const SizedBox(width: 12),
-            CircleAvatar(
-              radius: 24,
-              backgroundColor: t.colorScheme.primary.withAlpha(25),
-              child: Text(
-                widget.perfil.nombre.isNotEmpty
-                    ? widget.perfil.nombre[0].toUpperCase()
-                    : 'U',
-                style: GoogleFonts.inter(
-                  color: t.colorScheme.primary,
-                  fontWeight: FontWeight.w900,
-                  fontSize: 20,
+            Tooltip(
+              message: 'Ajustes',
+              child: Material(
+                color: Colors.transparent,
+                shape: const CircleBorder(),
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: () => Navigator.pushNamed(context, Rutas.ajustes),
+                  child: CircleAvatar(
+                    radius: 24,
+                    backgroundColor: t.colorScheme.primary.withAlpha(25),
+                    child: Text(
+                      widget.perfil.nombre.isNotEmpty
+                          ? widget.perfil.nombre[0].toUpperCase()
+                          : 'U',
+                      style: GoogleFonts.inter(
+                        color: t.colorScheme.primary,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 20,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),

@@ -73,8 +73,8 @@ class PantallaLogin extends StatefulWidget {
 }
 
 class _EstadoLogin extends State<PantallaLogin> {
-  final _correo = TextEditingController(text: 'ana@correo.com');
-  final _clave = TextEditingController(text: '123456');
+  final _correo = TextEditingController();
+  final _clave = TextEditingController();
   bool _entrando = false;
   bool _verClave = false;
 
@@ -106,9 +106,78 @@ class _EstadoLogin extends State<PantallaLogin> {
     if (error != null && mounted) aviso(context, error);
   }
 
-  Future<void> _entrarSocio(String nombre) async {
+  Future<void> _entrarSocio({String nombreInicial = ''}) async {
+    final nombre = TextEditingController(text: nombreInicial);
+    final clave = TextEditingController();
+    var verClave = false;
+    final credenciales = await showDialog<(String, String)>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Acceso de socio'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Ingresa tu nombre y la contraseña compartida de socios. '
+                  'No necesitas correo.',
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: nombre,
+                  autofocus: nombreInicial.isEmpty,
+                  textCapitalization: TextCapitalization.words,
+                  textInputAction: TextInputAction.next,
+                  decoration:
+                      const InputDecoration(labelText: 'Nombre del socio'),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: clave,
+                  obscureText: !verClave,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => Navigator.of(dialogContext)
+                      .pop((nombre.text.trim(), clave.text)),
+                  decoration: InputDecoration(
+                    labelText: 'Contraseña de socios',
+                    suffixIcon: IconButton(
+                      tooltip: verClave
+                          ? 'Ocultar contraseña'
+                          : 'Mostrar contraseña',
+                      icon: Icon(
+                          verClave ? Icons.visibility_off : Icons.visibility),
+                      onPressed: () =>
+                          setDialogState(() => verClave = !verClave),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext)
+                  .pop((nombre.text.trim(), clave.text)),
+              child: const Text('Entrar'),
+            ),
+          ],
+        ),
+      ),
+    );
+    nombre.dispose();
+    clave.dispose();
+    if (credenciales == null || !mounted) return;
+
     setState(() => _entrando = true);
-    final error = await Autenticacion.entrarSocio(nombre, '123456789');
+    final error = await Autenticacion.entrarSocio(
+      credenciales.$1,
+      credenciales.$2,
+    );
     if (mounted) setState(() => _entrando = false);
     if (error != null && mounted) aviso(context, error);
   }
@@ -202,7 +271,7 @@ class _EstadoLogin extends State<PantallaLogin> {
                       style: GoogleFonts.inter(
                           fontSize: 16, fontWeight: FontWeight.w600),
                       decoration: InputDecoration(
-                        labelText: 'Correo',
+                        labelText: 'Correo del personal',
                         prefixIcon: const Icon(Icons.mail_outline, size: 22),
                       ),
                     ),
@@ -216,7 +285,7 @@ class _EstadoLogin extends State<PantallaLogin> {
                       style: GoogleFonts.inter(
                           fontSize: 16, fontWeight: FontWeight.w600),
                       decoration: InputDecoration(
-                        labelText: 'Contrasena',
+                        labelText: 'Contraseña del personal',
                         prefixIcon: const Icon(Icons.lock_outline, size: 22),
                         suffixIcon: IconButton(
                           icon: Icon(
@@ -271,7 +340,7 @@ class _EstadoLogin extends State<PantallaLogin> {
                             ),
                     ),
 
-                    // Separador "o prueba una cuenta demo"
+                    // Accesos por tipo de cuenta.
                     const SizedBox(height: 24),
                     Row(
                       children: [
@@ -281,7 +350,7 @@ class _EstadoLogin extends State<PantallaLogin> {
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 12),
                           child: Text(
-                            'o prueba una cuenta demo',
+                            'Acceso de socio',
                             style: GoogleFonts.inter(
                               fontSize: 12,
                               color: t.colorScheme.onSurfaceVariant,
@@ -301,12 +370,44 @@ class _EstadoLogin extends State<PantallaLogin> {
                       icono: Icons.fitness_center,
                       nombre: 'Ana Martínez',
                       rol: 'Socia',
-                      desc: 've su rutina, check-in, progreso y clases',
+                      desc: 'entra con su nombre y la clave de socios',
                       color: t.colorScheme.primary,
-                      onTap: () => _entrarSocio('Ana Martínez'),
+                      onTap: () => _entrarSocio(nombreInicial: 'Ana Martínez'),
                       cargando: _entrando,
                     ),
-                    const SizedBox(height: 10),
+                    TextButton.icon(
+                      onPressed: _entrando ? null : () => _entrarSocio(),
+                      icon: const Icon(Icons.person_search_outlined),
+                      label:
+                          const Text('¿Eres otro socio? Entra con tu nombre'),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Divider(
+                            color: t.colorScheme.outline.withAlpha(60),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: Text(
+                            'Personal y administración',
+                            style: GoogleFonts.inter(
+                              fontSize: 12,
+                              color: t.colorScheme.onSurfaceVariant,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: Divider(
+                            color: t.colorScheme.outline.withAlpha(60),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
                     _TarjetaDemo(
                       icono: Icons.people,
                       nombre: 'Carla Mendoza',
