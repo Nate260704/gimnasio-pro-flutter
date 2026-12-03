@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gimnasio-pwa-v1';
+const CACHE_NAME = 'gimnasio-pwa-v2';
 const APP_SCOPE = new URL(self.registration.scope);
 const APP_SHELL = new URL('index.html', APP_SCOPE).href;
 const INITIAL_FILES = [
@@ -42,7 +42,7 @@ self.addEventListener('fetch', (event) => {
     const cache = await caches.open(CACHE_NAME);
 
     try {
-      const response = await fetch(request);
+      const response = await fetch(request, { cache: 'no-cache' });
       if (response.ok) {
         try {
           await cache.put(request, response.clone());
