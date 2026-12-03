@@ -1,0 +1,53 @@
+rules_version = '2';
+
+// Reglas de producción: solo usuarios autenticados con perfil en `usuarios`.
+// El primer administrador se crea a mano en la consola de Firebase con
+// usuarios/{uid} = { correo, nombre, rol: 'admin' }. Los demás se crean solos
+// como recepcionistas al entrar y un admin puede subirlos de rol.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function firmado() {
+      return request.auth != null;
+    }
+
+    function perfil() {
+      return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data;
+    }
+
+    function esAdmin() {
+      return firmado() && perfil().rol == 'admin';
+    }
+
+    function esEquipo() {
+      return firmado() && perfil().rol in ['admin', 'recepcionista'];
+    }
+
+    match /usuarios/{uid} {
+      allow read: if firmado();
+      // Uno mismo solo puede crearse como recepcionista; nunca como admin.
+      allow create: if firmado()
+                    && uid == request.auth.uid
+                    && request.resource.data.rol == 'recepcionista';
+      allow update: if esAdmin();
+      allow delete: if false;
+    }
+
+    match /meta/{doc} {
+      allow read: if esEquipo();
+      allow write: if esAdmin();
+    }
+
+    match /cupos/{doc} {
+      allow read, write: if esEquipo();
+    }
+
+    match /{coleccion}/{doc} {
+      allow read: if esEquipo();
+      // Recepcionista: entradas, pagos, progreso, inscripciones y alta de socios.
+      // Administrador: además edita planes, rutinas, clases, entrenadores, etc.
+      allow create, update, delete: if esAdmin() || (esEquipo() && coleccion in [
+        'socios', 'asistencias', 'pagos', 'progreso', 'clase_inscripciones'
+      ]);
+    }
+  }
+}

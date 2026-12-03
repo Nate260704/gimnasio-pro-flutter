@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "793790182846",
+    "project_id": "gymbd-6c906",
+    "storage_bucket": "gymbd-6c906.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:793790182846:android:e944aff192fff2cd7035ef",
+        "android_client_info": {
+          "package_name": "com.example.gimnasio"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCEWfEyEvMAI-K61dj_Bduu_INAVBkHj2U"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

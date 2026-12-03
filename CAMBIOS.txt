@@ -1,0 +1,87 @@
+NUEVO (03/12/2026, parte 2: paridad con la PWA)
+-----------------------------------------------
+- Pantalla Sensores (Más -> Sensores): acelerómetro, giroscopio, GPS con distancia
+  al gimnasio, prueba de cámara y estado de permisos. Sin sensor de proximidad
+  (no existe plugin estable en Flutter; en la PWA solo se simulaba).
+- Progreso: cambio de peso total desde la primera medición y segunda gráfica
+  con cintura, pecho y brazo.
+- Ajustes: latitud y longitud manuales con validación (-90..90 y -180..180) y
+  aviso visible si el nombre del gimnasio tiene menos de 3 caracteres.
+- Rutinas: no se repite un ejercicio en la misma rutina, series 1-20,
+  repeticiones 1-100, nombre de rutina mínimo 3 caracteres.
+- No copiado: interruptores de notificaciones de la PWA (la app no tiene
+  sistema de notificaciones).
+- Pendiente: no pude correr flutter analyze aquí. Ejecútalo y pásame lo que salga.
+
+NUEVO (03/12/2026)
+------------------
+- Login de socio sin acentos: "Ana Martinez" y "Ana Martínez" entran igual.
+- Cuentas demo: Personal se crea sola en Firebase si no existe; Admin no.
+- El rol se lee sin espacios ni mayúsculas. Solo el admin siembra datos demo.
+- Socio: objetivo, estatura (cm) y notas. Progreso: brazo (cm). Entradas: método (qr/app/manual).
+- Ajustes: unidad de peso kg/lb (se guarda siempre en kg).
+- Validaciones: nombre, teléfono (10 dígitos), correo, nacimiento (12-100 años),
+  estatura, duración, precio, cupo, montos de pago, medidas con rangos,
+  nombres únicos (socio, entrenador, plan, ejercicio), choque de horario en clases,
+  una entrada por día y por clase, login con correo y contraseña mínima de 6.
+- Base local v4 (migración automática desde v3).
+
+GIMNASIO FLUTTER - VERSIÓN LISTA (26/11/2026)
+==============================================
+
+NUEVO (26/11/2026)
+------------------
+8. Persistencia completa: archivo de texto (bitácora .txt en Entradas),
+   base local SQLite, preferencias (SharedPreferencesAsync) y nube Firestore.
+9. Perfiles por rol: el personal ve Inicio/Socios/Entradas/Más; el socio ve
+   Inicio/Mi entrada/Más. Reportes y gestión son solo del administrador.
+10. Asistencia: el socio registra SOLO su entrada; el personal ve quién entró
+    y quién falta, sin poder registrar desde su interfaz.
+11. Inicio menos cargado: Vencen esta semana, Entradas de hoy y Clases de hoy
+    son paneles plegables; accesos rápidos con solo iconos (sin Socios/Pagos).
+12. Login de socio: nombre + contraseña común 123456789, sesión recordada.
+13. Descarga del archivo .txt con package:web (compatible con WASM).
+    flutter analyze limpio, 13/13 tests y flutter build web correcto.
+14. Cerrar sesión del admin sale al login de inmediato (sin reaparecer una
+    sesión de socio guardada). Login: «Personal» → «Admin». Botón del inicio
+    para admin: «Registrar entrada» → «Entradas hoy».
+15. Revisado en consola: firestore.rules ya estaba publicado (21/11 1:24 p.m.)
+    y coincide con el archivo local. Simulador: lectura /socios/1 con el UID
+    del admin → autorizada. usuarios/{uid} tiene rol 'admin'.
+
+Correcciones incluidas en este paquete:
+
+Correcciones incluidas en este paquete:
+
+1. Diseño Uber/Spotify completo + funciones nuevas (auth/roles, pagos,
+   renovaciones, QR, WhatsApp, reportes, cupos, progreso, CSV).
+2. lib/tema.dart: se construye un TextTheme de Flutter con Inter (Google Fonts 9
+   trae un TextTheme distinto que no era compatible con ThemeData).
+3. Analizador limpio: value -> initialValue en DropdownButtonFormField, imports
+   y avisos de BuildContext revisados. `flutter analyze` = No issues found.
+4. lib/ajustes.dart: la pantalla de Ajustes ahora tiene su propio Scaffold con
+   AppBar. Corrige "No Material widget found" en Más -> Ajustes (/ajustes).
+5. lib/util.dart: el dinero ya NO muestra "Bs" (bolivianos). Ahora muestra
+   pesos mexicanos con separador de miles: MXN $ 1,234.50. Aplica a reportes,
+   pagos y ficha del socio.
+6. lib/util.dart: WhatsApp ya usa clave mexicana +52 (antes +591 de Bolivia).
+   Acepta 10 dígitos locales, 52... o 0052...
+7. documentación README.md e INSTALAR.md actualizada (reglas, roles, QR, etc.).
+
+Validación: flutter analyze limpio y flutter test 10/10.
+
+CÓMO USARLO
+-----------
+1. Descomprime el ZIP en una carpeta nueva.
+2. Abre la carpeta gimnasio_flutter_integrado en VS Code.
+3. IMPORTANTE: si VS Code dice "The content of the file is newer..." en
+   cualquier archivo, NO guardes ni hagas clic en Overwrite. Cierra la pestaña
+   sin guardar (Don't Save) o usa File: Revert File, y vuelve a abrirlo.
+4. flutter pub get
+5. flutter run -d chrome --web-port=5000   (o F5 desde VS Code).
+
+FIREBASE (una sola vez)
+-----------------------
+- Authentication -> Sign-in method -> habilitar Correo/Contraseña.
+- Firestore -> Reglas -> pegar firestore.rules y Publicar.
+- Crear usuarios/{uid} = { correo, nombre, rol: 'admin' } en la consola.

@@ -1,0 +1,67 @@
+name: gimnasio
+description: Administración de un gimnasio (socios, entrenadores, membresías, rutinas, ejercicios, clases y asistencias).
+publish_to: none
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  # Sensores del dispositivo: acelerómetro y giroscopio para contar repeticiones.
+  sensors_plus: ^6.1.1
+  # Base de datos en Android, iOS y escritorio.
+  sqflite: ^2.4.1
+  # Implementación de sqflite sobre SQLite WASM para navegador.
+  sqflite_common_ffi_web: ^1.2.0
+  path: ^1.9.0
+  shared_preferences: ^2.5.3
+  geolocator: ^13.0.2
+  # Consulta del clima (Open-Meteo) para las condiciones de entrenamiento.
+  http: ^1.6.0
+  # Firebase: Cloud Firestore guarda los datos en la nube y los sincroniza en tiempo real.
+  firebase_core: ^5.1.0
+  cloud_firestore: ^7.1.0
+  # Foto de cada socio: cámara/galería y compresión a JPEG.
+  image_picker: ^1.1.2
+  image: ^4.5.4
+  # Sonido de bienvenida en la pantalla de presentación.
+  audioplayers: ^6.5.0
+  firebase_auth: ^7.1.0
+  google_fonts: ^9.0.0
+  qr_flutter: ^4.1.0
+  mobile_scanner: ^7.5.0
+  fl_chart: ^1.3.1
+  url_launcher: ^6.3.3
+  csv: ^8.0.0
+  share_plus: ^13.3.1
+  path_provider: ^2.1.6
+  # API del navegador compatible con WASM (descarga del archivo de texto).
+  web: ^1.1.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+  # Pantalla de presentación nativa (antes de que arranque Flutter).
+  flutter_native_splash: ^2.4.6
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/imagenes/
+    - assets/sonidos/
+
+# Se genera con: dart run flutter_native_splash:create
+flutter_native_splash:
+  color: "#121314"
+  image: assets/imagenes/logo.png
+  color_dark: "#121314"
+  image_dark: assets/imagenes/logo.png
+  android_12:
+    color: "#121314"
+    image: assets/imagenes/logo.png
+    icon_background_color: "#121314"
+  web: true

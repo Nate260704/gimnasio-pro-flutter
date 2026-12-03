@@ -1,0 +1,22 @@
+# Flutter / Dart generated files
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+build/
+coverage/
+
+# IDE and local machine settings
+.idea/
+.vscode/
+*.iml
+android/local.properties
+
+# Signing credentials and local keys
+android/key.properties
+*.jks
+*.keystore
+
+# Firebase and Flutter tooling logs
+firebase-debug.log
+flutter_*.log
