@@ -30,21 +30,19 @@ class _EstadoAcceso extends State<PantallaAcceso> {
   @override
   void initState() {
     super.initState();
-    // Flutter lo llama una vez al insertar la pantalla; conecta la sesión con la nube.
+    // Mantiene la nube al día cuando cambia la sesión.
     Autenticacion.cambios.addListener(_cambio);
     _cambio();
   }
 
   @override
   void dispose() {
-    // Flutter lo llama al retirar el estado; aquí se elimina el listener.
+    // Quita el listener al cerrar la pantalla.
     Autenticacion.cambios.removeListener(_cambio);
     super.dispose();
   }
 
-  // @override señala que implementa el build heredado de State.
   @override
-  // Flutter lo invoca para dibujar o actualizar la vista según la sesión actual.
   Widget build(BuildContext context) => ValueListenableBuilder<bool>(
         valueListenable: Autenticacion.cargando,
         builder: (_, cargando, __) {
@@ -80,7 +78,7 @@ class _EstadoLogin extends State<PantallaLogin> {
 
   @override
   void dispose() {
-    // Flutter lo llama al retirar el formulario; libera sus controladores de texto.
+    // Libera los controladores de texto.
     _correo.dispose();
     _clave.dispose();
     super.dispose();

@@ -11,8 +11,8 @@ import 'semilla.dart';
 
 enum Rol { admin, recepcionista, socio }
 
-/// Contraseña única para todos los socios (acceso rápido en el gimnasio).
-const claveSocios = '[REDACTED]';
+/// Clave compartida para el acceso de socios.
+const claveSocios = '123456';
 
 class Perfil {
   final String uid;
@@ -20,7 +20,7 @@ class Perfil {
   final String nombre;
   final Rol rol;
 
-/// Id del socio en la base local. Solo existe cuando [rol] es [Rol.socio].
+  /// Id del socio en la base local. Solo existe cuando [rol] es [Rol.socio].
   final int? socioId;
 
   const Perfil({
@@ -151,7 +151,8 @@ class Autenticacion {
   static Future<String?> entrar(String correo, String clave) async {
     try {
       error.value = null;
-      await _auth.signInWithEmailAndPassword(email: correo.trim(), password: clave);
+      await _auth.signInWithEmailAndPassword(
+          email: correo.trim(), password: clave);
       return null;
     } on FirebaseAuthException catch (e) {
       final texto = switch (e.code) {
@@ -184,7 +185,8 @@ class Autenticacion {
     if (!faltaUsuario) return primero;
     try {
       error.value = null;
-      await _auth.createUserWithEmailAndPassword(email: correo.trim(), password: clave);
+      await _auth.createUserWithEmailAndPassword(
+          email: correo.trim(), password: clave);
       return null;
     } on FirebaseAuthException catch (e) {
       final texto = e.code == 'email-already-in-use'
@@ -199,7 +201,9 @@ class Autenticacion {
   }
 
   static Future<void> _sembrarSiVacio(Database db) async {
-    final cantidad = Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM socios')) ?? 0;
+    final cantidad = Sqflite.firstIntValue(
+            await db.rawQuery('SELECT COUNT(*) FROM socios')) ??
+        0;
     if (cantidad > 0) return;
     final datos = datosSemilla();
     for (final tabla in [
@@ -211,7 +215,8 @@ class Autenticacion {
       'socio_membresias',
     ]) {
       for (final fila in datos[tabla] ?? const <Map<String, Object?>>[]) {
-        await db.insert(tabla, fila, conflictAlgorithm: ConflictAlgorithm.replace);
+        await db.insert(tabla, fila,
+            conflictAlgorithm: ConflictAlgorithm.replace);
       }
     }
   }
@@ -227,7 +232,7 @@ class Autenticacion {
     return sb.toString().replaceAll(RegExp(r'\s+'), ' ');
   }
 
-/// Login sencillo del socio: nombre + contraseña comunal.
+  /// Verifica la clave y guarda la sesión local del socio.
   static Future<String?> entrarSocio(String nombre, String clave) async {
     error.value = null;
     final n = nombre.trim();
@@ -244,7 +249,8 @@ class Autenticacion {
       await _sembrarSiVacio(db);
       final todos = await db.rawQuery('SELECT id, nombre FROM socios');
       final buscado = _sinAcentos(n);
-      final filas = todos.where((f) => _sinAcentos('${f['nombre']}') == buscado).toList();
+      final filas =
+          todos.where((f) => _sinAcentos('${f['nombre']}') == buscado).toList();
       if (filas.isEmpty) {
         error.value = 'No hay un socio registrado con ese nombre.';
         return error.value;
@@ -282,7 +288,9 @@ class Autenticacion {
   static bool get esSocio => cambios.value?.esSocio ?? false;
 
   static Future<void> cambiarRol(String uid, Rol rol) async {
-    if (!esAdmin) throw StateError('Solo un administrador puede cambiar roles.');
+    if (!esAdmin) {
+      throw StateError('Solo un administrador puede cambiar roles.');
+    }
     await _usuarios.doc(uid).update({'rol': rol.name});
   }
 
