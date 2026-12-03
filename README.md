@@ -214,6 +214,8 @@ La app web se publica automaticamente con GitHub Actions al subir cambios a `mai
 
 La PWA se puede instalar desde un navegador compatible. Tras una primera visita con conexion, el service worker conserva el shell y los recursos web que se hayan cargado para poder abrir la app sin conexion. La autenticacion y sincronizacion con Firebase requieren conexion; el almacenamiento local del navegador permanece en ese dispositivo.
 
+En iPhone, Safari requiere permiso de Movimiento: toca **Iniciar** en Sensores o activa el contador en una rutina y acepta la solicitud. El contador combina aceleracion lineal y giro en los ejes X, Y y Z.
+
 Para compilar localmente:
 
 ```bash

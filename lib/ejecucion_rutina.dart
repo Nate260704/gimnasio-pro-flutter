@@ -1,12 +1,15 @@
 // Ejecucion de rutina con contador de reps por acelerometro.
 
 import 'dart:async';
-import 'dart:math';
+import 'dart:math' show sqrt;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 
 import 'bd.dart';
+import 'detector_repeticiones.dart';
+import 'movimiento.dart';
 import 'tema.dart';
 
 /// Pantalla de ejecución de rutina.
@@ -34,10 +37,16 @@ class _EstadoEjecucion extends State<PantallaEjecucionRutina> {
   bool _descansando = false;
   int _descansoSeg = 0;
   Timer? _timerDescanso;
-  StreamSubscription<AccelerometerEvent>? _subAcel;
+  StreamSubscription<UserAccelerometerEvent>? _subAcel;
   StreamSubscription<GyroscopeEvent>? _subGiro;
-  double _ultimaMagnitud = 0;
-  DateTime _ultimoPico = DateTime.fromMillisecondsSinceEpoch(0);
+  StreamSubscription<DatosMovimiento>? _subWeb;
+  Timer? _timerSensor;
+  double _ax = 0, _ay = 0, _az = 0;
+  double _gx = 0, _gy = 0, _gz = 0;
+  double? _gravedadX, _gravedadY, _gravedadZ;
+  final _detector = DetectorRepeticiones();
+  bool _lecturaRecibida = false;
+  String? _errorSensor;
   final _completados = <int, bool>{};
   DateTime _inicioRutina = DateTime.now();
   double _aceleracionMax = 0;
@@ -64,43 +73,143 @@ class _EstadoEjecucion extends State<PantallaEjecucionRutina> {
     if (mounted) setState(() => _items = r);
   }
 
-  void _iniciarSensor() {
-    // para no contar el mismo movimiento dos veces.
-    const umbral = 14.0;
-    const debounceMs = 600;
+  Future<void> _iniciarSensor() async {
+    if (_sensorActivo) return;
+    final permitido = await solicitarPermisoMovimiento();
+    if (!mounted) return;
+    if (!permitido) {
+      setState(() => _errorSensor =
+          'Permite el acceso a Movimiento en el navegador para contar repeticiones.');
+      return;
+    }
 
-    _subAcel = accelerometerEventStream(
-      samplingPeriod: const Duration(milliseconds: 50),
-    ).listen((event) {
-      final mag = sqrt(event.x * event.x + event.y * event.y + event.z * event.z);
-      final ahora = DateTime.now();
-
-      if (mag > _aceleracionMax) _aceleracionMax = mag;
-
-      // Detección de pico: magnitud supera umbral y ha pasado el debounce
-      if (mag > umbral &&
-          _ultimaMagnitud < umbral &&
-          ahora.difference(_ultimoPico).inMilliseconds > debounceMs) {
-        _ultimoPico = ahora;
-        _contarRep();
-      }
-      _ultimaMagnitud = mag;
-      if (mounted) setState(() {});
+    setState(() {
+      _sensorActivo = true;
+      _errorSensor = null;
+      _lecturaRecibida = false;
+      _gravedadX = null;
+      _gravedadY = null;
+      _gravedadZ = null;
+      _detector.reiniciar();
     });
 
-    // El giroscopio se usa solo como lectura informativa (forma del movimiento)
-    _subGiro = gyroscopeEventStream(
-      samplingPeriod: const Duration(milliseconds: 100),
-    ).listen((_) {});
+    if (kIsWeb && disponibleDevicemotion) {
+      _subWeb = eventosMovimiento().listen(
+        (e) {
+          _actualizarAceleracion(
+            e.ax,
+            e.ay,
+            e.az,
+            incluyeGravedad: e.aceleracionIncluyeGravedad,
+          );
+          _gx = e.gx;
+          _gy = e.gy;
+          _gz = e.gz;
+          _registrarLectura();
+        },
+        onError: _falloSensor,
+      );
+    } else {
+      _subAcel = userAccelerometerEventStream(
+        samplingPeriod: const Duration(milliseconds: 50),
+      ).listen(
+        (event) {
+          _actualizarAceleracion(event.x, event.y, event.z);
+          _registrarLectura();
+        },
+        onError: _falloSensor,
+      );
+      _subGiro = gyroscopeEventStream(
+        samplingPeriod: const Duration(milliseconds: 50),
+      ).listen(
+        (event) {
+          _gx = event.x;
+          _gy = event.y;
+          _gz = event.z;
+          _registrarLectura();
+        },
+        onError: _falloSensor,
+      );
+    }
 
-    setState(() => _sensorActivo = true);
+    _timerSensor = Timer(const Duration(seconds: 3), () {
+      if (mounted && _sensorActivo && !_lecturaRecibida) {
+        _falloSensor(StateError('Sin lecturas'));
+      }
+    });
+  }
+
+  void _actualizarAceleracion(
+    double x,
+    double y,
+    double z, {
+    bool incluyeGravedad = false,
+  }) {
+    if (!incluyeGravedad) {
+      _ax = x;
+      _ay = y;
+      _az = z;
+      return;
+    }
+
+    if (_gravedadX == null || _gravedadY == null || _gravedadZ == null) {
+      _gravedadX = x;
+      _gravedadY = y;
+      _gravedadZ = z;
+      _ax = 0;
+      _ay = 0;
+      _az = 0;
+      return;
+    }
+
+    const ajusteGravedad = 0.05;
+    _gravedadX = _gravedadX! + (x - _gravedadX!) * ajusteGravedad;
+    _gravedadY = _gravedadY! + (y - _gravedadY!) * ajusteGravedad;
+    _gravedadZ = _gravedadZ! + (z - _gravedadZ!) * ajusteGravedad;
+    _ax = x - _gravedadX!;
+    _ay = y - _gravedadY!;
+    _az = z - _gravedadZ!;
+  }
+
+  void _registrarLectura() {
+    _lecturaRecibida = true;
+    _timerSensor?.cancel();
+    final aceleracion = _ax * _ax + _ay * _ay + _az * _az;
+    final aceleracionActual = sqrt(aceleracion);
+    if (aceleracionActual > _aceleracionMax) {
+      _aceleracionMax = aceleracionActual;
+    }
+
+    if (_detector.actualizar(
+      ax: _ax,
+      ay: _ay,
+      az: _az,
+      gx: _gx,
+      gy: _gy,
+      gz: _gz,
+      ahora: DateTime.now(),
+    )) {
+      _contarRep();
+    }
+
+    if (mounted) setState(() {});
+  }
+
+  void _falloSensor(Object _) {
+    _detenerSensor();
+    if (!mounted) return;
+    setState(() => _errorSensor =
+        'No llegan datos del movimiento. Revisa el permiso del navegador y vuelve a iniciar.');
   }
 
   void _detenerSensor() {
     _subAcel?.cancel();
     _subGiro?.cancel();
+    _subWeb?.cancel();
+    _timerSensor?.cancel();
     _subAcel = null;
     _subGiro = null;
+    _subWeb = null;
     _sensorActivo = false;
     if (mounted) setState(() {});
   }
@@ -221,7 +330,8 @@ class _EstadoEjecucion extends State<PantallaEjecucionRutina> {
           children: [
             Text('Tiempo: ${minutos}m ${segundos}s'),
             Text('Ejercicios: ${_completados.length} de ${_items.length}'),
-            Text('Aceleración máxima: ${_aceleracionMax.toStringAsFixed(1)} m/s²'),
+            Text(
+                'Aceleración máxima: ${_aceleracionMax.toStringAsFixed(1)} m/s²'),
             const SizedBox(height: 12),
             const Text(
               'Gran trabajo. Recuerda hidratarte y estirar.',
@@ -286,12 +396,15 @@ class _EstadoEjecucion extends State<PantallaEjecucionRutina> {
                 // Cabecera del ejercicio actual
                 Text(
                   'Ejercicio ${_ejActual + 1} de ${_items.length}',
-                  style: TextStyle(fontSize: 12, color: t.colorScheme.onSurfaceVariant),
+                  style: TextStyle(
+                      fontSize: 12, color: t.colorScheme.onSurfaceVariant),
                 ),
                 const SizedBox(height: 4),
                 Text(nombreEj, style: t.textTheme.headlineSmall),
                 const SizedBox(height: 2),
-                Text(grupo, style: TextStyle(fontSize: 14, color: t.colorScheme.onSurfaceVariant)),
+                Text(grupo,
+                    style: TextStyle(
+                        fontSize: 14, color: t.colorScheme.onSurfaceVariant)),
 
                 const SizedBox(height: 24),
 
@@ -303,15 +416,19 @@ class _EstadoEjecucion extends State<PantallaEjecucionRutina> {
                     decoration: BoxDecoration(
                       color: t.colorScheme.primary.withAlpha(15),
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: t.colorScheme.primary.withAlpha(40)),
+                      border: Border.all(
+                          color: t.colorScheme.primary.withAlpha(40)),
                     ),
                     child: Column(
                       children: [
-                        Icon(Icons.timer, size: 48, color: t.colorScheme.primary),
+                        Icon(Icons.timer,
+                            size: 48, color: t.colorScheme.primary),
                         const SizedBox(height: 8),
                         Text(
                           'Descanso',
-                          style: TextStyle(fontSize: 16, color: t.colorScheme.onSurfaceVariant),
+                          style: TextStyle(
+                              fontSize: 16,
+                              color: t.colorScheme.onSurfaceVariant),
                         ),
                         const SizedBox(height: 8),
                         Text(
@@ -367,7 +484,8 @@ class _EstadoEjecucion extends State<PantallaEjecucionRutina> {
                     decoration: BoxDecoration(
                       color: t.colorScheme.primary.withAlpha(8),
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: t.colorScheme.primary.withAlpha(30)),
+                      border: Border.all(
+                          color: t.colorScheme.primary.withAlpha(30)),
                     ),
                     child: Column(
                       children: [
@@ -384,7 +502,9 @@ class _EstadoEjecucion extends State<PantallaEjecucionRutina> {
                         const SizedBox(height: 4),
                         Text(
                           'de $totalReps repeticiones',
-                          style: TextStyle(fontSize: 13, color: t.colorScheme.onSurfaceVariant),
+                          style: TextStyle(
+                              fontSize: 13,
+                              color: t.colorScheme.onSurfaceVariant),
                         ),
                       ],
                     ),
@@ -396,7 +516,9 @@ class _EstadoEjecucion extends State<PantallaEjecucionRutina> {
                   Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: _sensorActivo ? exito.withAlpha(10) : t.colorScheme.outline.withAlpha(20),
+                      color: _sensorActivo
+                          ? exito.withAlpha(10)
+                          : t.colorScheme.outline.withAlpha(20),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Row(
@@ -404,7 +526,9 @@ class _EstadoEjecucion extends State<PantallaEjecucionRutina> {
                         Icon(
                           _sensorActivo ? Icons.sensors : Icons.sensors_off,
                           size: 20,
-                          color: _sensorActivo ? exito : t.colorScheme.onSurfaceVariant,
+                          color: _sensorActivo
+                              ? exito
+                              : t.colorScheme.onSurfaceVariant,
                         ),
                         const SizedBox(width: 10),
                         Expanded(
@@ -412,20 +536,34 @@ class _EstadoEjecucion extends State<PantallaEjecucionRutina> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                _sensorActivo ? 'Acelerómetro activo' : 'Conteo manual',
-                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                                _sensorActivo
+                                    ? 'Sensores de movimiento activos'
+                                    : 'Conteo manual',
+                                style: const TextStyle(
+                                    fontSize: 13, fontWeight: FontWeight.w600),
                               ),
                               if (_sensorActivo)
                                 Text(
-                                  'Mueve el teléfono al hacer cada rep. Acel. máx: ${_aceleracionMax.toStringAsFixed(1)} m/s²',
-                                  style: TextStyle(fontSize: 11, color: t.colorScheme.onSurfaceVariant),
+                                  'Reps por aceleración o giro en X, Y o Z. '
+                                  'Acel.: ${_ax.toStringAsFixed(1)}, ${_ay.toStringAsFixed(1)}, ${_az.toStringAsFixed(1)} m/s² · '
+                                  'Giro: ${_gx.toStringAsFixed(1)}, ${_gy.toStringAsFixed(1)}, ${_gz.toStringAsFixed(1)} rad/s',
+                                  style: TextStyle(
+                                      fontSize: 11,
+                                      color: t.colorScheme.onSurfaceVariant),
+                                ),
+                              if (_errorSensor != null)
+                                Text(
+                                  _errorSensor!,
+                                  style: const TextStyle(
+                                      fontSize: 11, color: peligro),
                                 ),
                             ],
                           ),
                         ),
                         Switch(
                           value: _sensorActivo,
-                          onChanged: (v) => v ? _iniciarSensor() : _detenerSensor(),
+                          onChanged: (v) =>
+                              v ? _iniciarSensor() : _detenerSensor(),
                         ),
                       ],
                     ),
@@ -438,7 +576,8 @@ class _EstadoEjecucion extends State<PantallaEjecucionRutina> {
                     children: [
                       Expanded(
                         child: OutlinedButton.icon(
-                          onPressed: () => setState(() => _reps = (_reps - 1).clamp(0, totalReps)),
+                          onPressed: () => setState(
+                              () => _reps = (_reps - 1).clamp(0, totalReps)),
                           icon: const Icon(Icons.remove, size: 18),
                           label: const Text('−1'),
                         ),
@@ -485,22 +624,32 @@ class _EstadoEjecucion extends State<PantallaEjecucionRutina> {
                   final esActual = i == _ejActual && !_descansando;
                   return Container(
                     margin: const EdgeInsets.only(bottom: 6),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 10),
                     decoration: BoxDecoration(
                       color: esActual
                           ? t.colorScheme.primary.withAlpha(15)
                           : t.colorScheme.surface,
                       borderRadius: BorderRadius.circular(10),
                       border: esActual
-                          ? Border.all(color: t.colorScheme.primary.withAlpha(50))
+                          ? Border.all(
+                              color: t.colorScheme.primary.withAlpha(50))
                           : null,
                     ),
                     child: Row(
                       children: [
                         Icon(
-                          completado ? Icons.check_circle : (esActual ? Icons.play_circle : Icons.circle_outlined),
+                          completado
+                              ? Icons.check_circle
+                              : (esActual
+                                  ? Icons.play_circle
+                                  : Icons.circle_outlined),
                           size: 20,
-                          color: completado ? exito : (esActual ? t.colorScheme.primary : t.colorScheme.onSurfaceVariant),
+                          color: completado
+                              ? exito
+                              : (esActual
+                                  ? t.colorScheme.primary
+                                  : t.colorScheme.onSurfaceVariant),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
@@ -508,8 +657,12 @@ class _EstadoEjecucion extends State<PantallaEjecucionRutina> {
                             '${e['nombre']}',
                             style: TextStyle(
                               fontSize: 14,
-                              decoration: completado ? TextDecoration.lineThrough : null,
-                              color: completado ? t.colorScheme.onSurfaceVariant : null,
+                              decoration: completado
+                                  ? TextDecoration.lineThrough
+                                  : null,
+                              color: completado
+                                  ? t.colorScheme.onSurfaceVariant
+                                  : null,
                             ),
                           ),
                         ),
@@ -544,7 +697,9 @@ class _EstadoEjecucion extends State<PantallaEjecucionRutina> {
       ),
       child: Column(
         children: [
-          Text(label, style: TextStyle(fontSize: 11, color: t.colorScheme.onSurfaceVariant)),
+          Text(label,
+              style: TextStyle(
+                  fontSize: 11, color: t.colorScheme.onSurfaceVariant)),
           const SizedBox(height: 4),
           Text(
             valor,

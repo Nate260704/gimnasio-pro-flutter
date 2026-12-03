@@ -2,8 +2,8 @@
 
 import 'dart:async';
 import 'dart:math';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
@@ -11,6 +11,7 @@ import 'package:sensors_plus/sensors_plus.dart';
 
 import 'ajustes.dart';
 import 'condiciones.dart';
+import 'movimiento.dart';
 import 'tema.dart';
 import 'ubicacion.dart';
 import 'widgets.dart';
@@ -25,15 +26,22 @@ class PantallaSensores extends StatefulWidget {
 class _EstadoSensores extends State<PantallaSensores> {
   // Acelerómetro (m/s²)
   StreamSubscription<AccelerometerEvent>? _subAcel;
+  StreamSubscription<DatosMovimiento>? _subWebAcel;
+  Timer? _timerAcel;
+  bool _recibioAcel = false;
   double _ax = 0, _ay = 0, _az = 0;
   bool _acelActivo = false;
   String? _errorAcel;
 
   // Giroscopio (rad/s)
   StreamSubscription<GyroscopeEvent>? _subGiro;
+  StreamSubscription<DatosMovimiento>? _subWebGiro;
+  Timer? _timerGiro;
+  bool _recibioGiro = false;
   double _gx = 0, _gy = 0, _gz = 0;
   bool _giroActivo = false;
   String? _errorGiro;
+  String _permisoMovimiento = kIsWeb ? 'Se pide al iniciar' : 'Disponible';
 
   // GPS
   Position? _posicion;
@@ -57,73 +65,169 @@ class _EstadoSensores extends State<PantallaSensores> {
   void dispose() {
     _subAcel?.cancel();
     _subGiro?.cancel();
+    _subWebAcel?.cancel();
+    _subWebGiro?.cancel();
+    _timerAcel?.cancel();
+    _timerGiro?.cancel();
     super.dispose();
   }
 
   // ---------- Acelerómetro ----------
-  void _alternarAcel() {
+  Future<void> _alternarAcel() async {
     if (_acelActivo) {
       _subAcel?.cancel();
+      _subWebAcel?.cancel();
       _subAcel = null;
+      _subWebAcel = null;
+      _timerAcel?.cancel();
       setState(() => _acelActivo = false);
       return;
     }
+    if (!await _pedirPermisoMovimiento()) {
+      if (mounted) {
+        setState(() => _errorAcel =
+            'Permite el acceso a Movimiento en el navegador y vuelve a iniciar.');
+      }
+      return;
+    }
+    if (!mounted) return;
     setState(() {
       _errorAcel = null;
       _acelActivo = true;
+      _recibioAcel = false;
     });
-    _subAcel = accelerometerEventStream(
-      samplingPeriod: const Duration(milliseconds: 100),
-    ).listen(
-      (e) {
-        if (!mounted) return;
-        setState(() {
-          _ax = e.x;
-          _ay = e.y;
-          _az = e.z;
-        });
-      },
-      onError: (Object _) {
-        if (!mounted) return;
-        setState(() {
-          _acelActivo = false;
-          _errorAcel = 'Este dispositivo o navegador no entrega datos del acelerómetro.';
-        });
-      },
-    );
+    if (kIsWeb && disponibleDevicemotion) {
+      _subWebAcel = eventosMovimiento().listen(
+        (e) {
+          if (!mounted) return;
+          _timerAcel?.cancel();
+          setState(() {
+            _recibioAcel = true;
+            _ax = e.ax;
+            _ay = e.ay;
+            _az = e.az;
+          });
+        },
+        onError: _falloAcelerometro,
+      );
+    } else {
+      _subAcel = accelerometerEventStream(
+        samplingPeriod: const Duration(milliseconds: 100),
+      ).listen(
+        (e) {
+          if (!mounted) return;
+          _timerAcel?.cancel();
+          setState(() {
+            _recibioAcel = true;
+            _ax = e.x;
+            _ay = e.y;
+            _az = e.z;
+          });
+        },
+        onError: _falloAcelerometro,
+      );
+    }
+    _timerAcel = Timer(const Duration(seconds: 3), () {
+      if (mounted && _acelActivo && !_recibioAcel) {
+        _falloAcelerometro(StateError('Sin lecturas'));
+      }
+    });
   }
 
   // ---------- Giroscopio ----------
-  void _alternarGiro() {
+  Future<void> _alternarGiro() async {
     if (_giroActivo) {
       _subGiro?.cancel();
+      _subWebGiro?.cancel();
       _subGiro = null;
+      _subWebGiro = null;
+      _timerGiro?.cancel();
       setState(() => _giroActivo = false);
       return;
     }
+    if (!await _pedirPermisoMovimiento()) {
+      if (mounted) {
+        setState(() => _errorGiro =
+            'Permite el acceso a Movimiento en el navegador y vuelve a iniciar.');
+      }
+      return;
+    }
+    if (!mounted) return;
     setState(() {
       _errorGiro = null;
       _giroActivo = true;
+      _recibioGiro = false;
     });
-    _subGiro = gyroscopeEventStream(
-      samplingPeriod: const Duration(milliseconds: 100),
-    ).listen(
-      (e) {
-        if (!mounted) return;
-        setState(() {
-          _gx = e.x;
-          _gy = e.y;
-          _gz = e.z;
-        });
-      },
-      onError: (Object _) {
-        if (!mounted) return;
-        setState(() {
-          _giroActivo = false;
-          _errorGiro = 'Este dispositivo o navegador no entrega datos del giroscopio.';
-        });
-      },
-    );
+    if (kIsWeb && disponibleDevicemotion) {
+      _subWebGiro = eventosMovimiento().listen(
+        (e) {
+          if (!mounted) return;
+          _timerGiro?.cancel();
+          setState(() {
+            _recibioGiro = true;
+            _gx = e.gx;
+            _gy = e.gy;
+            _gz = e.gz;
+          });
+        },
+        onError: _falloGiroscopio,
+      );
+    } else {
+      _subGiro = gyroscopeEventStream(
+        samplingPeriod: const Duration(milliseconds: 100),
+      ).listen(
+        (e) {
+          if (!mounted) return;
+          _timerGiro?.cancel();
+          setState(() {
+            _recibioGiro = true;
+            _gx = e.x;
+            _gy = e.y;
+            _gz = e.z;
+          });
+        },
+        onError: _falloGiroscopio,
+      );
+    }
+    _timerGiro = Timer(const Duration(seconds: 3), () {
+      if (mounted && _giroActivo && !_recibioGiro) {
+        _falloGiroscopio(StateError('Sin lecturas'));
+      }
+    });
+  }
+
+  Future<bool> _pedirPermisoMovimiento() async {
+    if (!kIsWeb) return true;
+    if (mounted) setState(() => _permisoMovimiento = 'Solicitando');
+    final permitido = await solicitarPermisoMovimiento();
+    if (mounted) {
+      setState(() => _permisoMovimiento = permitido ? 'Permitido' : 'Denegado');
+    }
+    return permitido;
+  }
+
+  void _falloAcelerometro(Object _) {
+    _subAcel?.cancel();
+    _subWebAcel?.cancel();
+    _timerAcel?.cancel();
+    if (!mounted) return;
+    setState(() {
+      _acelActivo = false;
+      _errorAcel =
+          'No llegan datos del acelerómetro. Revisa el permiso de Movimiento del navegador.';
+    });
+  }
+
+  void _falloGiroscopio(Object _) {
+    _subGiro?.cancel();
+    _subWebGiro?.cancel();
+    _timerGiro?.cancel();
+    if (!mounted) return;
+    setState(() {
+      _giroActivo = false;
+      _errorGiro =
+          'No llegan datos del giroscopio. Revisa el permiso de Movimiento del navegador.';
+    });
   }
 
   // ---------- GPS ----------
@@ -180,13 +284,16 @@ class _EstadoSensores extends State<PantallaSensores> {
 
   // ---------- Interfaz ----------
   String _textoPermiso(LocationPermission? p) => switch (p) {
-        LocationPermission.always || LocationPermission.whileInUse => 'Permitido',
+        LocationPermission.always ||
+        LocationPermission.whileInUse =>
+          'Permitido',
         LocationPermission.denied => 'Pendiente',
         LocationPermission.deniedForever => 'Denegado',
         _ => 'N/D',
       };
 
-  Color _colorPermiso(BuildContext context, LocationPermission? p) => switch (p) {
+  Color _colorPermiso(BuildContext context, LocationPermission? p) =>
+      switch (p) {
         LocationPermission.always || LocationPermission.whileInUse => exito,
         LocationPermission.deniedForever => peligro,
         _ => Theme.of(context).colorScheme.onSurfaceVariant,
@@ -201,8 +308,8 @@ class _EstadoSensores extends State<PantallaSensores> {
     double? distancia;
     final p = _posicion;
     if (p != null && Ajustes.hayUbicacion) {
-      distancia = distanciaMetros(
-          p.latitude, p.longitude, Ajustes.gimLat.value!, Ajustes.gimLon.value!);
+      distancia = distanciaMetros(p.latitude, p.longitude,
+          Ajustes.gimLat.value!, Ajustes.gimLon.value!);
     }
 
     return Scaffold(
@@ -223,7 +330,8 @@ class _EstadoSensores extends State<PantallaSensores> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(children: [
-                    Icon(Icons.shield_outlined, size: 18, color: t.colorScheme.primary),
+                    Icon(Icons.shield_outlined,
+                        size: 18, color: t.colorScheme.primary),
                     const SizedBox(width: 8),
                     const Text('Estado de permisos',
                         style: TextStyle(fontWeight: FontWeight.w800)),
@@ -241,13 +349,19 @@ class _EstadoSensores extends State<PantallaSensores> {
                   ),
                   _FilaPermiso(
                     nombre: 'Movimiento',
-                    texto: 'No requiere permiso',
-                    color: suave,
+                    texto: _permisoMovimiento,
+                    color: switch (_permisoMovimiento) {
+                      'Permitido' => exito,
+                      'Denegado' => peligro,
+                      _ => suave,
+                    },
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'En iPhone y en algunos navegadores el movimiento se habilita '
-                    'al activar el sensor.',
+                    kIsWeb
+                        ? 'En iPhone, toca Iniciar y acepta el permiso de movimiento. '
+                            'Mantén la página en primer plano mientras se leen los sensores.'
+                        : 'El acceso a movimiento se usa al iniciar el sensor.',
                     style: TextStyle(fontSize: 12, color: suave),
                   ),
                 ],
@@ -259,26 +373,35 @@ class _EstadoSensores extends State<PantallaSensores> {
             _TarjetaSensor(
               icono: Icons.speed,
               titulo: 'Acelerómetro',
-              descripcion: 'Mide la aceleración en X, Y y Z (m/s²). La rutina lo usa para contar repeticiones.',
+              descripcion:
+                  'Mide la aceleración en X, Y y Z (m/s²). La rutina lo usa para contar repeticiones.',
               activo: _acelActivo,
-              onAlternar: _alternarAcel,
+              onAlternar: () => _alternarAcel(),
               error: _errorAcel,
               hijo: Column(
                 children: [
                   Row(children: [
-                    Expanded(child: _Lectura(etiqueta: 'X', valor: _ax, unidad: 'm/s²')),
+                    Expanded(
+                        child: _Lectura(
+                            etiqueta: 'X', valor: _ax, unidad: 'm/s²')),
                     const SizedBox(width: 8),
-                    Expanded(child: _Lectura(etiqueta: 'Y', valor: _ay, unidad: 'm/s²')),
+                    Expanded(
+                        child: _Lectura(
+                            etiqueta: 'Y', valor: _ay, unidad: 'm/s²')),
                     const SizedBox(width: 8),
-                    Expanded(child: _Lectura(etiqueta: 'Z', valor: _az, unidad: 'm/s²')),
+                    Expanded(
+                        child: _Lectura(
+                            etiqueta: 'Z', valor: _az, unidad: 'm/s²')),
                   ]),
                   const SizedBox(height: 12),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text('Magnitud total', style: TextStyle(fontSize: 12, color: suave)),
+                      Text('Magnitud total',
+                          style: TextStyle(fontSize: 12, color: suave)),
                       Text(magnitud.toStringAsFixed(2),
-                          style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
+                          style: const TextStyle(
+                              fontFamily: 'monospace', fontSize: 12)),
                     ],
                   ),
                   const SizedBox(height: 6),
@@ -298,16 +421,23 @@ class _EstadoSensores extends State<PantallaSensores> {
             _TarjetaSensor(
               icono: Icons.explore_outlined,
               titulo: 'Giroscopio',
-              descripcion: 'Velocidad de giro del dispositivo en cada eje (rad/s).',
+              descripcion:
+                  'Velocidad de giro del dispositivo en cada eje (rad/s).',
               activo: _giroActivo,
-              onAlternar: _alternarGiro,
+              onAlternar: () => _alternarGiro(),
               error: _errorGiro,
               hijo: Row(children: [
-                Expanded(child: _Lectura(etiqueta: 'X', valor: _gx, unidad: 'rad/s')),
+                Expanded(
+                    child:
+                        _Lectura(etiqueta: 'X', valor: _gx, unidad: 'rad/s')),
                 const SizedBox(width: 8),
-                Expanded(child: _Lectura(etiqueta: 'Y', valor: _gy, unidad: 'rad/s')),
+                Expanded(
+                    child:
+                        _Lectura(etiqueta: 'Y', valor: _gy, unidad: 'rad/s')),
                 const SizedBox(width: 8),
-                Expanded(child: _Lectura(etiqueta: 'Z', valor: _gz, unidad: 'rad/s')),
+                Expanded(
+                    child:
+                        _Lectura(etiqueta: 'Z', valor: _gz, unidad: 'rad/s')),
               ]),
             ),
             const SizedBox(height: 14),
@@ -318,7 +448,8 @@ class _EstadoSensores extends State<PantallaSensores> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(children: [
-                    Icon(Icons.place_outlined, size: 18, color: t.colorScheme.primary),
+                    Icon(Icons.place_outlined,
+                        size: 18, color: t.colorScheme.primary),
                     const SizedBox(width: 8),
                     const Text('Geolocalización',
                         style: TextStyle(fontWeight: FontWeight.w800)),
@@ -328,11 +459,13 @@ class _EstadoSensores extends State<PantallaSensores> {
                     Row(children: [
                       Expanded(
                           child: _Dato(
-                              etiqueta: 'Latitud', valor: p.latitude.toStringAsFixed(6))),
+                              etiqueta: 'Latitud',
+                              valor: p.latitude.toStringAsFixed(6))),
                       const SizedBox(width: 8),
                       Expanded(
                           child: _Dato(
-                              etiqueta: 'Longitud', valor: p.longitude.toStringAsFixed(6))),
+                              etiqueta: 'Longitud',
+                              valor: p.longitude.toStringAsFixed(6))),
                     ]),
                     const SizedBox(height: 8),
                     Row(children: [
@@ -351,7 +484,8 @@ class _EstadoSensores extends State<PantallaSensores> {
                     const SizedBox(height: 12),
                   ],
                   if (_errorGps != null) ...[
-                    Text(_errorGps!, style: const TextStyle(fontSize: 12, color: peligro)),
+                    Text(_errorGps!,
+                        style: const TextStyle(fontSize: 12, color: peligro)),
                     const SizedBox(height: 8),
                   ],
                   SizedBox(
@@ -364,7 +498,8 @@ class _EstadoSensores extends State<PantallaSensores> {
                           : p == null
                               ? 'Obtener ubicación'
                               : 'Actualizar ubicación'),
-                      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+                      style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 48)),
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -383,20 +518,26 @@ class _EstadoSensores extends State<PantallaSensores> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(children: [
-                    Icon(Icons.photo_camera_outlined, size: 18, color: t.colorScheme.primary),
+                    Icon(Icons.photo_camera_outlined,
+                        size: 18, color: t.colorScheme.primary),
                     const SizedBox(width: 8),
-                    const Text('Cámara', style: TextStyle(fontWeight: FontWeight.w800)),
+                    const Text('Cámara',
+                        style: TextStyle(fontWeight: FontWeight.w800)),
                   ]),
                   const SizedBox(height: 12),
                   if (_foto != null) ...[
                     ClipRRect(
                       borderRadius: BorderRadius.circular(12),
-                      child: Image.memory(_foto!, height: 180, width: double.infinity, fit: BoxFit.cover),
+                      child: Image.memory(_foto!,
+                          height: 180,
+                          width: double.infinity,
+                          fit: BoxFit.cover),
                     ),
                     const SizedBox(height: 12),
                   ],
                   if (_errorCamara != null) ...[
-                    Text(_errorCamara!, style: const TextStyle(fontSize: 12, color: peligro)),
+                    Text(_errorCamara!,
+                        style: const TextStyle(fontSize: 12, color: peligro)),
                     const SizedBox(height: 8),
                   ],
                   SizedBox(
@@ -404,8 +545,10 @@ class _EstadoSensores extends State<PantallaSensores> {
                     child: OutlinedButton.icon(
                       onPressed: _abriendoCamara ? null : _probarCamara,
                       icon: const Icon(Icons.photo_camera, size: 18),
-                      label: Text(_abriendoCamara ? 'Abriendo…' : 'Probar cámara'),
-                      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+                      label:
+                          Text(_abriendoCamara ? 'Abriendo…' : 'Probar cámara'),
+                      style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 48)),
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -427,7 +570,8 @@ class _FilaPermiso extends StatelessWidget {
   final String nombre;
   final String texto;
   final Color color;
-  const _FilaPermiso({required this.nombre, required this.texto, required this.color});
+  const _FilaPermiso(
+      {required this.nombre, required this.texto, required this.color});
 
   @override
   Widget build(BuildContext context) {
@@ -474,7 +618,8 @@ class _TarjetaSensor extends StatelessWidget {
             Icon(icono, size: 18, color: t.colorScheme.primary),
             const SizedBox(width: 8),
             Expanded(
-                child: Text(titulo, style: const TextStyle(fontWeight: FontWeight.w800))),
+                child: Text(titulo,
+                    style: const TextStyle(fontWeight: FontWeight.w800))),
             if (activo) const PillEstado(texto: 'ACTIVO', color: exito),
           ]),
           const SizedBox(height: 12),
@@ -491,18 +636,21 @@ class _TarjetaSensor extends StatelessWidget {
                     onPressed: onAlternar,
                     icon: const Icon(Icons.stop, size: 18),
                     label: const Text('Detener'),
-                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+                    style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 48)),
                   )
                 : FilledButton.icon(
                     onPressed: onAlternar,
                     icon: const Icon(Icons.play_arrow, size: 18),
                     label: const Text('Iniciar'),
-                    style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+                    style:
+                        FilledButton.styleFrom(minimumSize: const Size(0, 48)),
                   ),
           ),
           const SizedBox(height: 8),
           Text(descripcion,
-              style: TextStyle(fontSize: 12, color: t.colorScheme.onSurfaceVariant)),
+              style: TextStyle(
+                  fontSize: 12, color: t.colorScheme.onSurfaceVariant)),
         ],
       ),
     );
@@ -513,7 +661,8 @@ class _Lectura extends StatelessWidget {
   final String etiqueta;
   final double valor;
   final String unidad;
-  const _Lectura({required this.etiqueta, required this.valor, required this.unidad});
+  const _Lectura(
+      {required this.etiqueta, required this.valor, required this.unidad});
 
   @override
   Widget build(BuildContext context) {
@@ -531,7 +680,9 @@ class _Lectura extends StatelessWidget {
           const SizedBox(height: 2),
           Text(valor.toStringAsFixed(2),
               style: const TextStyle(
-                  fontFamily: 'monospace', fontSize: 15, fontWeight: FontWeight.w800)),
+                  fontFamily: 'monospace',
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800)),
           Text(unidad, style: TextStyle(fontSize: 10, color: suave)),
         ],
       ),
@@ -558,11 +709,14 @@ class _Dato extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(etiqueta,
-              style: TextStyle(fontSize: 11, color: t.colorScheme.onSurfaceVariant)),
+              style: TextStyle(
+                  fontSize: 11, color: t.colorScheme.onSurfaceVariant)),
           const SizedBox(height: 2),
           Text(valor,
               style: const TextStyle(
-                  fontFamily: 'monospace', fontSize: 13, fontWeight: FontWeight.w700)),
+                  fontFamily: 'monospace',
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700)),
         ],
       ),
     );
