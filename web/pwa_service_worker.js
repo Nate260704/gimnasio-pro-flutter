@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gimnasio-pwa-v2';
+const CACHE_NAME = 'gimnasio-pwa-v3';
 const APP_SCOPE = new URL(self.registration.scope);
 const APP_SHELL = new URL('index.html', APP_SCOPE).href;
 const INITIAL_FILES = [

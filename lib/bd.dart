@@ -6,7 +6,18 @@ import 'package:sqflite/sqflite.dart';
 import 'bd_plataforma.dart';
 
 const columnasTabla = <String, List<String>>{
-  'socios': ['nombre', 'telefono', 'correo', 'fecha_nacimiento', 'alta', 'foto', 'qr_token', 'objetivo', 'altura_cm', 'notas'],
+  'socios': [
+    'nombre',
+    'telefono',
+    'correo',
+    'fecha_nacimiento',
+    'alta',
+    'foto',
+    'qr_token',
+    'objetivo',
+    'altura_cm',
+    'notas'
+  ],
   'entrenadores': ['nombre', 'especialidad', 'telefono'],
   'membresias': ['nombre', 'duracion_dias', 'precio'],
   'socio_membresias': ['socio_id', 'membresia_id', 'inicio', 'fin'],
@@ -14,9 +25,24 @@ const columnasTabla = <String, List<String>>{
   'rutinas': ['nombre', 'objetivo', 'socio_id', 'entrenador_id'],
   'rutina_ejercicios': ['rutina_id', 'ejercicio_id', 'series', 'repeticiones'],
   'clases': ['nombre', 'entrenador_id', 'dia', 'hora', 'cupo'],
-  'asistencias': ['socio_id', 'clase_id', 'fecha', 'latitud', 'longitud', 'metodo'],
+  'asistencias': [
+    'socio_id',
+    'clase_id',
+    'fecha',
+    'latitud',
+    'longitud',
+    'metodo'
+  ],
   'pagos': ['socio_id', 'membresia_id', 'fecha', 'monto', 'metodo', 'nota'],
-  'progreso': ['socio_id', 'fecha', 'peso', 'cintura', 'pecho', 'brazo', 'nota'],
+  'progreso': [
+    'socio_id',
+    'fecha',
+    'peso',
+    'cintura',
+    'pecho',
+    'brazo',
+    'nota'
+  ],
   'clase_inscripciones': ['clase_id', 'socio_id', 'fecha', 'semana'],
 };
 
@@ -36,6 +62,9 @@ const _tablas = [
   'CREATE TABLE clase_inscripciones(id INTEGER PRIMARY KEY, clase_id INTEGER, socio_id INTEGER, fecha TEXT, semana TEXT)',
 ];
 
+const _tablaIdsNube =
+    'CREATE TABLE nube_ids(tabla TEXT NOT NULL, firestore_id TEXT NOT NULL, local_id INTEGER NOT NULL, PRIMARY KEY(tabla, firestore_id), UNIQUE(tabla, local_id))';
+
 class BD {
   BD._();
   static final instancia = BD._();
@@ -52,15 +81,18 @@ class BD {
     configurarBaseDeDatos();
     return openDatabase(
       await _ruta('gimnasio_nube.db'),
-      version: 4,
+      version: 5,
       onCreate: (d, _) async {
         for (final sql in _tablas) {
           await d.execute(sql);
         }
+        await d.execute(_tablaIdsNube);
       },
       onUpgrade: (d, anterior, _) async {
         // v2: foto del socio (JPEG en base64).
-        if (anterior < 2) await d.execute('ALTER TABLE socios ADD COLUMN foto TEXT');
+        if (anterior < 2) {
+          await d.execute('ALTER TABLE socios ADD COLUMN foto TEXT');
+        }
         // v3: QR por socio, pagos, progreso e inscripciones a clases.
         if (anterior < 3) {
           await d.execute('ALTER TABLE socios ADD COLUMN qr_token TEXT');
@@ -76,6 +108,9 @@ class BD {
           await d.execute('ALTER TABLE socios ADD COLUMN notas TEXT');
           await d.execute('ALTER TABLE progreso ADD COLUMN brazo REAL');
           await d.execute('ALTER TABLE asistencias ADD COLUMN metodo TEXT');
+        }
+        if (anterior < 5) {
+          await d.execute(_tablaIdsNube);
         }
       },
     );

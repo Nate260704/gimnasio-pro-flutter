@@ -63,6 +63,12 @@ Para desplegar las reglas:
 firebase deploy --only firestore:rules
 ```
 
+### Sincronización de datos
+
+Las altas y ediciones del personal se guardan en Firestore y en la base local; los cambios hechos en Firestore se reflejan en la app en tiempo real. Los documentos agregados manualmente pueden usar el ID automático de Firestore. Sus campos deben coincidir con las columnas de cada tabla; para relaciones, usa los IDs numéricos que muestra la app.
+
+El acceso de socio es local y no inicia sesión en Firebase. Por eso, las entradas registradas desde esa sesión solo se guardan en ese dispositivo; el personal autenticado puede registrar entradas que sí se sincronizan. No se habilitan escrituras anónimas en Firestore.
+
 ## Cumplimiento de la rúbrica de evaluación
 
 ### 1. UI/UX Design

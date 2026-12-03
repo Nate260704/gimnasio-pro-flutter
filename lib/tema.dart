@@ -233,7 +233,11 @@ ThemeData construirTema(Brightness brillo) {
       side: BorderSide.none,
       shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(radioPill)),
-      labelStyle: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w700),
+      labelStyle: GoogleFonts.inter(
+        color: texto,
+        fontSize: 13,
+        fontWeight: FontWeight.w700,
+      ),
     ),
 
     // SnackBar: flotante, redondeado
